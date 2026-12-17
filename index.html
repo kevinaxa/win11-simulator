@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Windows 11 Web Simulator</title>
+  <style>
+    :root {
+      --bg-wallpaper: linear-gradient(135deg, #0f2027 0%, #203a43 50%, #2c5364 100%);
+      --glass-bg: rgba(255, 255, 255, 0.78);
+      --glass-border: rgba(255, 255, 255, 0.45);
+      --text-color: #111827;
+      --win-bg: rgba(248, 250, 252, 0.96);
+      --win-header: rgba(241, 245, 249, 0.95);
+      --accent: #0067c0;
+    }
+
+    body.dark {
+      --glass-bg: rgba(32, 32, 32, 0.78);
+      --glass-border: rgba(255, 255, 255, 0.12);
+      --text-color: #f3f4f6;
+      --win-bg: rgba(30, 30, 30, 0.96);
+      --win-header: rgba(40, 40, 40, 0.96);
+      --accent: #4cc2ff;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
+
+    body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: var(--bg-wallpaper);
+      background-size: cover;
+      background-position: center;
+      color: var(--text-color);
+      user-select: none;
+    }
+
+    /* Desktop Icons */
+    .desktop {
+      position: relative;
+      width: 100%;
+      height: calc(100vh - 48px);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      flex-wrap: wrap;
+      align-content: flex-start;
+      gap: 14px;
+    }
+
+    .desktop-icon {
+      width: 78px;
+      padding: 8px 4px;
+      border-radius: 6px;
+      text-align: center;
+      color: #fff;
+      text-shadow: 0 1px 4px rgba(0,0,0,0.8);
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .desktop-icon:hover { background: rgba(255,255,255,0.18); }
+    .desktop-icon .icon-emoji { font-size: 32px; display: block; margin-bottom: 4px; }
+    .desktop-icon span { font-size: 12px; display: block; line-height: 1.2; }
+
+    /* Window */
+    .window {
+      position: absolute;
+      top: 40px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(92vw, 760px);
+      height: min(76vh, 520px);
+      background: var(--win-bg);
+      color: var(--text-color);
+      border-radius: 10px;
+      box-shadow: 0 18px 45px rgba(0,0,0,0.35);
+      border: 1px solid var(--glass-border);
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+      z-index: 10;
+    }
+    .window.active { display: flex; }
+    .window.maximized {
+      top: 0 !important;
+      left: 0 !important;
+      transform: none !important;
+      width: 100vw !important;
+      height: calc(100vh - 48px) !important;
+      border-radius: 0;
+    }
+
+    .win-header {
+      height: 36px;
+      background: var(--win-header);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px;
+      border-bottom: 1px solid rgba(128,128,128,0.2);
+      cursor: move;
+      touch-action: none;
+    }
+    .win-title { font-size: 13px; font-weight: 500; display: flex; align-items: center; gap: 6px; }
+    .win-controls { display: flex; gap: 4px; }
+    .win-btn {
+      width: 30px; height: 26px; border: none; background: transparent;
+      color: var(--text-color); border-radius: 4px; cursor: pointer; font-size: 14px;
+    }
+    .win-btn:hover { background: rgba(128,128,128,0.25); }
+    .win-btn.close:hover { background: #e81123; color: #fff; }
+
+    .win-body { flex: 1; display: flex; flex-direction: column; overflow: auto; }
+
+    /* Chrome App */
+    .chrome-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 8px;
+      background: var(--win-header);
+      border-bottom: 1px solid rgba(128,128,128,0.2);
+    }
+    .chrome-toolbar button {
+      border: none; background: transparent; color: var(--text-color);
+      padding: 5px 8px; border-radius: 5px; cursor: pointer; font-size: 14px;
+    }
+    .chrome-toolbar button:hover { background: rgba(128,128,128,0.2); }
+    .chrome-url {
+      flex: 1;
+      padding: 6px 12px;
+      border-radius: 18px;
+      border: 1px solid rgba(128,128,128,0.3);
+      background: var(--win-bg);
+      color: var(--text-color);
+      font-size: 13px;
+      outline: none;
+    }
+    .chrome-content { flex: 1; position: relative; background: #fff; }
+    .chrome-frame { width: 100%; height: 100%; border: none; display: none; }
+    .chrome-newtab {
+      position: absolute; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 16px;
+      background: var(--win-bg); color: var(--text-color); padding: 20px; text-align: center;
+    }
+    .chrome-newtab h1 { font-size: 32px; letter-spacing: 1px; }
+    .chrome-search {
+      width: min(90%, 420px);
+      padding: 10px 16px;
+      border-radius: 24px;
+      border: 1px solid rgba(128,128,128,0.35);
+      background: var(--win-header);
+      color: var(--text-color);
+      font-size: 14px;
+      outline: none;
+    }
+    .shortcuts { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+    .shortcut-btn {
+      padding: 10px 14px; border-radius: 8px; border: 1px solid rgba(128,128,128,0.25);
+      background: var(--win-header); color: var(--text-color); cursor: pointer; font-size: 13px;
+    }
+    .shortcut-btn:hover { background: rgba(128,128,128,0.18); }
+
+    /* Notepad */
+    .notepad-area {
+      flex: 1; width: 100%; border: none; outline: none; padding: 12px;
+      background: var(--win-bg); color: var(--text-color); font-size: 14px; resize: none;
+    }
+
+    /* Calculator */
+    .calc-wrap { padding: 14px; display: flex; flex-direction: column; gap: 10px; max-width: 300px; margin: 0 auto; width: 100%; }
+    .calc-display {
+      width: 100%; padding: 12px; font-size: 24px; text-align: right;
+      border-radius: 8px; border: 1px solid rgba(128,128,128,0.3);
+      background: var(--win-header); color: var(--text-color);
+    }
+    .calc-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .calc-grid button {
+      padding: 14px; font-size: 16px; border: none; border-radius: 6px;
+      background: var(--win-header); color: var(--text-color); cursor: pointer;
+    }
+    .calc-grid button.op { background: var(--accent); color: #fff; }
+
+    /* Settings */
+    .settings-wrap { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+    .wp-grid { display: flex; flex-wrap: wrap; gap: 10px; }
+    .wp-card {
+      width: 110px; height: 68px; border-radius: 8px; cursor: pointer;
+      border: 2px solid transparent;
+    }
+    .wp-card:hover { border-color: var(--accent); }
+
+    /* Explorer */
+    .explorer-wrap { padding: 14px; display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 12px; }
+    .file-item {
+      padding: 12px 8px; border-radius: 8px; text-align: center;
+      background: var(--win-header); cursor: pointer; font-size: 12px;
+    }
+
+    /* Taskbar */
+    .taskbar {
+      position: fixed; bottom: 0; left: 0; width: 100%; height: 48px;
+      background: var(--glass-bg);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-top: 1px solid var(--glass-border);
+      display: flex; align-items: center; justify-content: center;
+      z-index: 1000;
+    }
+    .taskbar-center { display: flex; gap: 6px; align-items: center; }
+    .tb-btn {
+      width: 40px; height: 38px; border: none; background: transparent;
+      border-radius: 6px; font-size: 20px; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      transition: background 0.15s, transform 0.1s;
+    }
+    .tb-btn:hover { background: rgba(128,128,128,0.22); }
+    .tb-btn:active { transform: scale(0.92); }
+    .taskbar-right {
+      position: absolute; right: 12px; text-align: right;
+      font-size: 11px; line-height: 1.25; color: var(--text-color);
+    }
+
+    /* Start Menu */
+    .start-menu {
+      position: fixed; bottom: 56px; left: 50%; transform: translateX(-50%);
+      width: min(92vw, 380px);
+      background: var(--glass-bg);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border: 1px solid var(--glass-border);
+      border-radius: 12px;
+      padding: 18px;
+      box-shadow: 0 18px 40px rgba(0,0,0,0.35);
+      display: none;
+      z-index: 999;
+    }
+    .start-menu.open { display: block; }
+    .start-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 12px;
+    }
+    .start-item {
+      padding: 12px 6px; border-radius: 8px; text-align: center; cursor: pointer;
+      font-size: 12px; color: var(--text-color);
+    }
+    .start-item:hover { background: rgba(128,128,128,0.2); }
+    .start-item span { display: block; font-size: 24px; margin-bottom: 4px; }
+  </style>
+</head>
+<body>
+
+  <!-- Desktop -->
+  <div class="desktop" onclick="closeStartMenu()">
+    <div class="desktop-icon" onclick="openApp('chrome')">
+      <span class="icon-emoji">🌐</span>
+      <span>Google Chrome</span>
+    </div>
+    <div class="desktop-icon" onclick="openApp('explorer')">
+      <span class="icon-emoji">📁</span>
+      <span>File Explorer</span>
+    </div>
+    <div class="desktop-icon" onclick="openApp('notepad')">
+      <span class="icon-emoji">📝</span>
+      <span>Notepad</span>
+    </div>
+    <div class="desktop-icon" onclick="openApp('calc')">
+      <span class="icon-emoji">🧮</span>
+      <span>Kalkulator</span>
+    </div>
+    <div class="desktop-icon" onclick="openApp('settings')">
+      <span class="icon-emoji">⚙️</span>
+      <span>Pengaturan</span>
+    </div>
+  </div>
+
+  <!-- Window: Google Chrome -->
+  <div class="window" id="win-chrome">
+    <div class="win-header" onmousedown="startDrag(event, 'win-chrome')" ontouchstart="startDrag(event, 'win-chrome')">
+      <div class="win-title">🌐 Google Chrome</div>
+      <div class="win-controls">
+        <button class="win-btn" onclick="toggleMax('win-chrome')">□</button>
+        <button class="win-btn close" onclick="closeApp('chrome')">✕</button>
+      </div>
+    </div>
+    <div class="chrome-toolbar">
+      <button onclick="chromeHome()" title="Home">🏠</button>
+      <button onclick="chromeReload()" title="Reload">↻</button>
+      <input type="text" id="chromeUrl" class="chrome-url" placeholder="Ketik URL (mis: https://id.wikipedia.org) atau cari..." onkeydown="if(event.key==='Enter') chromeGo(this.value)" />
+      <button onclick="chromeGo(document.getElementById('chromeUrl').value)">Go</button>
+      <button onclick="chromeOpenExternal()" title="Buka di tab browser asli">↗</button>
+    </div>
+    <div class="chrome-content">
+      <div class="chrome-newtab" id="chromeNewTab">
+        <h1><span style="color:#4285F4">G</span><span style="color:#EA4335">o</span><span style="color:#FBBC05">o</span><span style="color:#4285F4">g</span><span style="color:#34A853">l</span><span style="color:#EA4335">e</span></h1>
+        <input type="text" class="chrome-search" placeholder="Masukkan URL atau kata kunci..." onkeydown="if(event.key==='Enter') chromeGo(this.value)" />
+        <div class="shortcuts">
+          <button class="shortcut-btn" onclick="chromeGo('https://id.wikipedia.org')">📚 Wikipedia</button>
+          <button class="shortcut-btn" onclick="chromeGo('https://example.com')">🌍 Example.com</button>
+          <button class="shortcut-btn" onclick="chromeGo('https://www.bing.com')">🔎 Bing</button>
+        </div>
+        <p style="font-size:12px; opacity:0.7; max-width:380px;">
+          Catatan: Beberapa situs besar memblokir tampilan di dalam iframe. Gunakan tombol <b>↗</b> di kanan atas untuk membuka langsung di tab baru.
+        </p>
+      </div>
+      <iframe id="chromeFrame" class="chrome-frame" sandbox="allow-scripts allow-same-origin allow-forms allow-popups"></iframe>
+    </div>
+  </div>
+
+  <!-- Window: Notepad -->
+  <div class="window" id="win-notepad">
+    <div class="win-header" onmousedown="startDrag(event, 'win-notepad')" ontouchstart="startDrag(event, 'win-notepad')">
+      <div class="win-title">📝 Notepad</div>
+      <div class="win-controls">
+        <button class="win-btn" onclick="toggleMax('win-notepad')">□</button>
+        <button class="win-btn close" onclick="closeApp('notepad')">✕</button>
+      </div>
+    </div>
+    <div class="win-body">
+      <textarea class="notepad-area" placeholder="Tulis catatanmu di sini..."></textarea>
+    </div>
+  </div>
+
+  <!-- Window: Calculator -->
+  <div class="window" id="win-calc" style="width: min(90vw, 320px); height: auto;">
+    <div class="win-header" onmousedown="startDrag(event, 'win-calc')" ontouchstart="startDrag(event, 'win-calc')">
+      <div class="win-title">🧮 Kalkulator</div>
+      <div class="win-controls">
+        <button class="win-btn close" onclick="closeApp('calc')">✕</button>
+      </div>
+    </div>
+    <div class="win-body">
+      <div class="calc-wrap">
+        <input type="text" id="calcDisp" class="calc-display" readonly value="0" />
+        <div class="calc-grid">
+          <button onclick="calcClear()">C</button>
+          <button onclick="calcInput('(')">(</button>
+          <button onclick="calcInput(')')">)</button>
+          <button class="op" onclick="calcInput('/')">÷</button>
+          <button onclick="calcInput('7')">7</button>
+          <button onclick="calcInput('8')">8</button>
+          <button onclick="calcInput('9')">9</button>
+          <button class="op" onclick="calcInput('*')">×</button>
+          <button onclick="calcInput('4')">4</button>
+          <button onclick="calcInput('5')">5</button>
+          <button onclick="calcInput('6')">6</button>
+          <button class="op" onclick="calcInput('-')">−</button>
+          <button onclick="calcInput('1')">1</button>
+          <button onclick="calcInput('2')">2</button>
+          <button onclick="calcInput('3')">3</button>
+          <button class="op" onclick="calcInput('+')">+</button>
+          <button onclick="calcInput('0')">0</button>
+          <button onclick="calcInput('.')">.</button>
+          <button onclick="calcBack()">⌫</button>
+          <button class="op" onclick="calcEq()">=</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Window: File Explorer -->
+  <div class="window" id="win-explorer">
+    <div class="win-header" onmousedown="startDrag(event, 'win-explorer')" ontouchstart="startDrag(event, 'win-explorer')">
+      <div class="win-title">📁 File Explorer</div>
+      <div class="win-controls">
+        <button class="win-btn" onclick="toggleMax('win-explorer')">□</button>
+        <button class="win-btn close" onclick="closeApp('explorer')">✕</button>
+      </div>
+    </div>
+    <div class="win-body">
+      <div class="explorer-wrap">
+        <div class="file-item" onclick="openApp('notepad')">📄 Catatan.txt</div>
+        <div class="file-item" onclick="openApp('chrome')">🌐 Chrome.lnk</div>
+        <div class="file-item" onclick="openApp('calc')">🧮 Calc.exe</div>
+        <div class="file-item" onclick="openApp('settings')">⚙️ Settings.sys</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Window: Settings -->
+  <div class="window" id="win-settings">
+    <div class="win-header" onmousedown="startDrag(event, 'win-settings')" ontouchstart="startDrag(event, 'win-settings')">
+      <div class="win-title">⚙️ Pengaturan</div>
+      <div class="win-controls">
+        <button class="win-btn" onclick="toggleMax('win-settings')">□</button>
+        <button class="win-btn close" onclick="closeApp('settings')">✕</button>
+      </div>
+    </div>
+    <div class="win-body">
+      <div class="settings-wrap">
+        <h3>Tema Tampilan</h3>
+        <div>
+          <button class="shortcut-btn" onclick="document.body.classList.remove('dark')">☀️ Mode Terang</button>
+          <button class="shortcut-btn" onclick="document.body.classList.add('dark')">🌙 Mode Gelap</button>
+        </div>
+        <h3>Pilih Wallpaper</h3>
+        <div class="wp-grid">
+          <div class="wp-card" style="background:linear-gradient(135deg,#0f2027,#203a43,#2c5364)" onclick="setWp(this.style.background)"></div>
+          <div class="wp-card" style="background:linear-gradient(135deg,#1d4350,#a43931)" onclick="setWp(this.style.background)"></div>
+          <div class="wp-card" style="background:linear-gradient(135deg,#4568dc,#b06ab3)" onclick="setWp(this.style.background)"></div>
+          <div class="wp-card" style="background:linear-gradient(135deg,#000428,#004e92)" onclick="setWp(this.style.background)"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Start Menu -->
+  <div class="start-menu" id="startMenu">
+    <div style="font-weight:600; font-size:14px;">Disematkan</div>
+    <div class="start-grid">
+      <div class="start-item" onclick="openApp('chrome')"><span>🌐</span>Chrome</div>
+      <div class="start-item" onclick="openApp('explorer')"><span>📁</span>Explorer</div>
+      <div class="start-item" onclick="openApp('notepad')"><span>📝</span>Notepad</div>
+      <div class="start-item" onclick="openApp('calc')"><span>🧮</span>Kalkulator</div>
+      <div class="start-item" onclick="openApp('settings')"><span>⚙️</span>Pengaturan</div>
+    </div>
+  </div>
+
+  <!-- Taskbar -->
+  <div class="taskbar">
+    <div class="taskbar-center">
+      <button class="tb-btn" onclick="toggleStartMenu()" title="Start">🪟</button>
+      <button class="tb-btn" onclick="openApp('chrome')" title="Google Chrome">🌐</button>
+      <button class="tb-btn" onclick="openApp('explorer')" title="File Explorer">📁</button>
+      <button class="tb-btn" onclick="openApp('notepad')" title="Notepad">📝</button>
+      <button class="tb-btn" onclick="openApp('calc')" title="Kalkulator">🧮</button>
+    </div>
+    <div class="taskbar-right" id="clock"></div>
+  </div>
+
+  <script>
+    let topZ = 20;
+
+    function openApp(id) {
+      const win = document.getElementById('win-' + id);
+      win.classList.add('active');
+      win.style.zIndex = ++topZ;
+      closeStartMenu();
+    }
+
+    function closeApp(id) {
+      document.getElementById('win-' + id).classList.remove('active');
+    }
+
+    function toggleMax(winId) {
+      document.getElementById(winId).classList.toggle('maximized');
+    }
+
+    function toggleStartMenu() {
+      document.getElementById('startMenu').classList.toggle('open');
+    }
+    function closeStartMenu() {
+      document.getElementById('startMenu').classList.remove('open');
+    }
+
+    function setWp(bg) {
+      document.documentElement.style.setProperty('--bg-wallpaper', bg);
+    }
+
+    // Jam Real-time
+    function updateClock() {
+      const now = new Date();
+      const time = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+      const date = now.toLocaleDateString('id-ID', { day: '2-digit', month: '2-digit', year: 'numeric' });
+      document.getElementById('clock').innerHTML = `${time}<br>${date}`;
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    // Drag Window (PC & HP)
+    let dragEl = null, offsetX = 0, offsetY = 0;
+    function startDrag(e, winId) {
+      const win = document.getElementById(winId);
+      if (win.classList.contains('maximized')) return;
+      dragEl = win;
+      dragEl.style.zIndex = ++topZ;
+      const point = e.touches ? e.touches[0] : e;
+      const rect = dragEl.getBoundingClientRect();
+      offsetX = point.clientX - rect.left;
+      offsetY = point.clientY - rect.top;
+      dragEl.style.transform = 'none';
+      dragEl.style.left = rect.left + 'px';
+      dragEl.style.top = rect.top + 'px';
+    }
+    function onMove(e) {
+      if (!dragEl) return;
+      const point = e.touches ? e.touches[0] : e;
+      dragEl.style.left = (point.clientX - offsetX) + 'px';
+      dragEl.style.top = Math.max(0, point.clientY - offsetY) + 'px';
+    }
+    function endDrag() { dragEl = null; }
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', endDrag);
+    document.addEventListener('touchmove', onMove, { passive: true });
+    document.addEventListener('touchend', endDrag);
+
+    // Chrome Logic
+    let currentUrl = '';
+    function chromeGo(input) {
+      if (!input || !input.trim()) return;
+      let url = input.trim();
+      if (!url.includes('.') || url.includes(' ')) {
+        url = 'https://www.google.com/search?igu=1&q=' + encodeURIComponent(url);
+      } else if (!url.startsWith('http://') && !url.startsWith('https://')) {
+        url = 'https://' + url;
+      }
+      currentUrl = url;
+      document.getElementById('chromeUrl').value = url;
+      document.getElementById('chromeNewTab').style.display = 'none';
+      const frame = document.getElementById('chromeFrame');
+      frame.style.display = 'block';
+      frame.src = url;
+    }
+    function chromeHome() {
+      currentUrl = '';
+      document.getElementById('chromeUrl').value = '';
+      const frame = document.getElementById('chromeFrame');
+      frame.style.display = 'none';
+      frame.src = 'about:blank';
+      document.getElementById('chromeNewTab').style.display = 'flex';
+    }
+    function chromeReload() {
+      if (currentUrl) document.getElementById('chromeFrame').src = currentUrl;
+    }
+    function chromeOpenExternal() {
+      if (currentUrl) window.open(currentUrl, '_blank');
+    }
+
+    // Calculator Logic
+    const calcDisp = document.getElementById('calcDisp');
+    function calcInput(v) {
+      calcDisp.value = calcDisp.value === '0' ? v : calcDisp.value + v;
+    }
+    function calcClear() { calcDisp.value = '0'; }
+    function calcBack() {
+      calcDisp.value = calcDisp.value.length > 1 ? calcDisp.value.slice(0, -1) : '0';
+    }
+    function calcEq() {
+      try {
+        calcDisp.value = Function('"use strict";return (' + calcDisp.value + ')')();
+      } catch {
+        calcDisp.value = 'Error';
+      }
+    }
+  </script>
+</body>
+</html>
